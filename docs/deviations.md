@@ -10,7 +10,7 @@ Approved: 2026-12-26
 Instead: djLint formats and checks one HTML file, `cmd/marc/template.html`. Prettier formats the others.
 Reason: it is a pandoc template, not plain HTML. Prettier stops at pandoc's placeholders with a syntax error, djLint does not.
 Ends: permanent
-Approved: open
+Approved: 2026-12-26
 
 **R14 Licence.**
 Instead: MIT, not the default PolyForm Noncommercial.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -33,7 +34,9 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "usage: marc [-t|--template <name>] [-i|--interactive] [-u|--unpaged] [-o|--output <path>] <input.md>")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(permuteArgs(os.Args[1:])); err != nil {
+	if err := fs.Parse(permuteArgs(os.Args[1:])); errors.Is(err, flag.ErrHelp) {
+		return 0
+	} else if err != nil {
 		return 2
 	}
 

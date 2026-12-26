@@ -99,11 +99,11 @@ func IsInteractive(f *os.File) bool {
 // single line from in, and returns the selected name. The line may be
 // either the exact template name or its 1-based list number.
 func PromptTemplate(names []string, in io.Reader, out io.Writer) (string, error) {
-	fmt.Fprintln(out, "Available templates:")
+	_, _ = fmt.Fprintln(out, "Available templates:")
 	for i, n := range names {
-		fmt.Fprintf(out, "  %d) %s\n", i+1, n)
+		_, _ = fmt.Fprintf(out, "  %d) %s\n", i+1, n)
 	}
-	fmt.Fprint(out, "Select a template: ")
+	_, _ = fmt.Fprint(out, "Select a template: ")
 
 	scanner := bufio.NewScanner(in)
 	if !scanner.Scan() {

@@ -1,0 +1,28 @@
+# One formatter per language. `mise run format` runs them.
+excludes = [
+	"LICENSES/*",
+	"CHANGELOG.md",
+	"flake.lock",
+	".release-please-manifest.json",
+	# pandoc templates: Prettier takes their `$if(...)$` for text and moves it.
+	"cmd/marc/template.html",
+]
+
+[formatter.prettier]
+command = "prettier"
+options = ["--write", "--log-level", "warn"]
+includes = ["*.{json,jsonc,css,html,md,yml,yaml}"]
+
+[formatter.gofmt]
+command = "gofmt"
+options = ["-w"]
+includes = ["*.go"]
+
+[formatter.shfmt]
+command = "shfmt"
+options = ["-w"]
+includes = ["*.sh"]
+
+[formatter.nixfmt]
+command = "nixfmt"
+includes = ["*.nix"]

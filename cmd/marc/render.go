@@ -44,7 +44,7 @@ func Render(opts RenderOptions) error {
 	if err != nil {
 		return fmt.Errorf("creating temp dir: %w", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	htmlPath := filepath.Join(tmpDir, "output.html")
 

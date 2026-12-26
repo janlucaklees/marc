@@ -1,0 +1,103 @@
+[vars]
+nix = "nix develop --quiet --no-warn-dirty -c"
+
+[tasks.init]
+description = "Make a fresh clone or worktree ready to work"
+depends = ["hooks", "deps"]
+
+[tasks.hooks]
+description = "Install the commit hooks"
+run = "lefthook install --reset-hooks-path"
+
+[tasks.deps]
+description = "Put the packages into vendor/, where the build and the linter find them"
+sources = ["go.mod", "go.sum"]
+outputs = ["vendor/modules.txt"]
+run = "scripts/in-docker.sh go mod vendor"
+
+# --- Build -----------------------------------------------------------------
+
+[tasks.build]
+description = "Build bin/marc"
+depends = ["deps"]
+run = "scripts/in-docker.sh go build -buildvcs=false -o bin/marc ./cmd/marc"
+
+[tasks.install]
+description = "Build marc and put it into ~/go/bin (or $GOBIN)"
+depends = ["build"]
+run = 'install -D -m 755 bin/marc "${GOBIN:-$HOME/go/bin}/marc"'
+
+[tasks."build:release"]
+description = "Build the downloads of a release into dist/"
+depends = ["deps"]
+run = "scripts/build-release.sh"
+
+[tasks."build:example"]
+description = "Render docs/example/ again: the PDFs and the picture in the README"
+depends = ["deps"]
+run = "scripts/in-docker.sh scripts/build-example.sh"
+
+# --- Check -----------------------------------------------------------------
+
+[tasks.check]
+description = "Everything a pull request has to pass"
+run = [
+	{ task = "format:check" },
+	{ task = "lint" },
+	{ task = "build" },
+	{ task = "reuse" },
+]
+
+[tasks.format]
+description = "Format everything, or only the given files"
+run = "{{vars.nix}} treefmt --quiet --no-cache"
+
+[tasks."format:check"]
+description = "Fail when a file is not formatted"
+run = "{{vars.nix}} treefmt --ci"
+
+[tasks.lint]
+description = "Run every linter"
+# One after the other: Nix shells that start at the same time block each other.
+run = "mise run --jobs 1 'lint:*'"
+
+[tasks."lint:code"]
+depends = ["deps"]
+run = "{{vars.nix}} golangci-lint run ./..."
+
+[tasks."lint:shell"]
+run = "git ls-files -z '*.sh' | xargs -0r {{vars.nix}} shellcheck"
+
+[tasks."lint:yaml"]
+run = "git ls-files -z '*.yml' '*.yaml' | xargs -0r {{vars.nix}} yamllint --strict"
+
+[tasks."lint:markdown"]
+run = [
+	"git ls-files -z '*.md' ':!CHANGELOG.md' | xargs -0r {{vars.nix}} markdownlint-cli2 --no-globs",
+	"git ls-files -z '*.md' ':!CHANGELOG.md' | xargs -0r {{vars.nix}} lychee --offline --include-fragments --no-progress --quiet",
+]
+
+[tasks."lint:docker"]
+run = "git ls-files -z '*Dockerfile*' | xargs -0r {{vars.nix}} hadolint --failure-threshold warning --ignore DL3008 --ignore DL3018"
+
+[tasks."lint:workflows"]
+run = ["{{vars.nix}} actionlint", "{{vars.nix}} zizmor --offline --quiet --min-severity medium .github/workflows"]
+
+[tasks."lint:nix"]
+run = "{{vars.nix}} deadnix --fail --no-lambda-pattern-names flake.nix"
+
+[tasks.reuse]
+description = "Check that every file has a licence"
+run = "{{vars.nix}} reuse lint --quiet || {{vars.nix}} reuse lint"
+
+# --- Test ------------------------------------------------------------------
+
+[tasks."test:smoke"]
+description = "The short set: on every commit and before stable moves"
+depends = ["deps"]
+run = "scripts/in-docker.sh go test -short ./..."
+
+[tasks."test:regression"]
+description = "Every test: at night"
+depends = ["deps"]
+run = "scripts/in-docker.sh go test ./..."

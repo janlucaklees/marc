@@ -73,6 +73,7 @@ Each of these is a distinct, actionable error message (not a raw exec error dump
 ## Build & install
 
 `Makefile` at repo root:
+
 - `make build` — `go build -o bin/marc ./...`
 - `make install` — builds, then copies `bin/marc` to `~/.local/bin/marc`
 
@@ -81,6 +82,7 @@ Repo root becomes the Go module root (`go.mod`).
 ## Testing
 
 `go test` covers pure-logic units only:
+
 - `\newpage` → pagebreak-div preprocessing transform.
 - Template resolution (found / not found / listing).
 - Config parsing (present / absent / partial `config.toml`).

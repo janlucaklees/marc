@@ -1,18 +1,28 @@
+pre-commit:
+  piped: true
+  commands:
+    1-format:
+      run: mise run format {staged_files}
+      stage_fixed: true
+    2-lint:
+      run: mise run lint
+    3-build:
+      run: mise run build
+    4-reuse:
+      run: mise run reuse
+    5-smoke:
+      run: mise run test:smoke
+
 commit-msg:
   commands:
-    conventional-commit-format:
+    conventional-commit:
       run: |
-        HEADER=$(head -n1 "{1}")
+        head -n1 {1} | grep -qE '^(Merge |(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([^)]+\))?!?: .)' && exit
+        echo 'The first line must be a Conventional Commit: <type>(<scope>)!: <text>' >&2
+        exit 1
 
-        # Commits created by a local `git merge` never carry a type prefix; skip them.
-        if echo "$HEADER" | grep -qE '^Merge '; then
-          exit 0
-        fi
-
-        if ! echo "$HEADER" | grep -qE '^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([a-zA-Z0-9_./-]+\))?!?: .+'; then
-          echo "✗ Commit header doesn't match Conventional Commits format."
-          echo "  Got:      $HEADER"
-          echo "  Expected: <type>(<scope>)!: <subject>"
-          echo "  Types:    feat fix chore docs style refactor perf test build ci revert"
-          exit 1
-        fi
+pre-push:
+  scripts:
+    refuse-tags.sh:
+      runner: bash
+      use_stdin: true

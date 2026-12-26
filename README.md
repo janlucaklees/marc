@@ -34,13 +34,13 @@ marc -i report.md           # asks which template to use
 marc -o out.pdf report.md   # another place for the PDF
 ```
 
-A line with `\newpage` starts a new page; with `-u` it does nothing. Code gets colours, and Mermaid diagrams are drawn.
+A line with nothing but `\newpage` starts a new page; with `-u` it does nothing. Code gets colours, and the starter template draws Mermaid diagrams.
 
 ## Make it your design
 
-The first run puts a starter template into `~/.config/marc/templates/default/template.html`. It is plain HTML and CSS: change fonts, colours and margins, or add your logo. The words between dollar signs, such as `$body$`, are [pandoc's placeholders](https://pandoc.org/MANUAL.html#templates).
+The first run puts a starter template into `~/.config/marc/templates/default/template.html`. It is plain HTML and CSS: change fonts, colours and margins, or add your logo. With `-u`, marc uses the design for the screen and leaves out what is in `@media print`; the page is 900 pixels wide. The words between dollar signs, such as `$body$`, are [pandoc's placeholders](https://pandoc.org/MANUAL.html#templates).
 
-Every folder in `~/.config/marc/templates/` with a `template.html` in it is a template of its own. `~/.config/marc/config.toml` sets which one is the default, and where pandoc and the browser are if marc does not find them.
+Every folder in `~/.config/marc/templates/` (or `$XDG_CONFIG_HOME/marc/templates/`) with a `template.html` in it is a template of its own. `~/.config/marc/config.toml` sets which one is the default, and where pandoc and the browser are if marc does not find them.
 
 ## Let Claude use it
 
@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/janlucaklees/marc/stable/skills/mar
 
 - **Very long texts:** a PDF page can be 5 metres long at most. Above that, some viewers, Adobe Reader among them, may show it blank. marc warns you; leave out `-u` then.
 - **Printing:** a PDF made with `-u` is for the screen. For paper, use normal pages.
-- **Internet:** the starter template loads the script for Mermaid diagrams from a public server (jsDelivr) on every run. If you don't need diagrams, delete the last two `<script>` blocks from your template.
+- **Internet:** the starter template loads the script for Mermaid diagrams from a public server (jsDelivr) on every run. Without internet, a diagram stays as text. If you don't need diagrams, delete the last two `<script>` blocks from your template.
 - **Trust:** marc opens the text in a real browser, and HTML in the Markdown runs there. Don't convert files from people you don't trust.
 
 ## Work on it

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,12 @@ type result struct {
 // a settings folder of its own.
 func runMarc(t *testing.T, content string, args ...string) result {
 	t.Helper()
+	return runMarcWithTemplate(t, "", content, args...)
+}
+
+// runMarcWithTemplate does the same with a default template of the user's.
+func runMarcWithTemplate(t *testing.T, template, content string, args ...string) result {
+	t.Helper()
 	for _, tool := range []string{"pandoc", "pdfinfo", "pdftotext"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -51,6 +58,16 @@ func runMarc(t *testing.T, content string, args ...string) result {
 	input := filepath.Join(dir, "report.md")
 	if err := os.WriteFile(input, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+
+	if template != "" {
+		folder := filepath.Join(dir, "config", "marc", "templates", "default")
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, "template.html"), []byte(template), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	cmd := exec.Command(bin, append(args, input)...)
@@ -149,5 +166,65 @@ func TestMarc_missingTemplate(t *testing.T) {
 	}
 	if !strings.Contains(r.stderr, "nope") {
 		t.Errorf("the message does not name the template: %s", r.stderr)
+	}
+}
+
+// ownTemplate is a design unlike the starter's: a wide left margin, large
+// text, and print rules that must not reach a PDF without pages.
+const ownTemplate = `<!DOCTYPE html>
+<html><head><title>t</title><style>
+body { margin: 0; padding: 40px 40px 40px 300px; font-size: 32px; min-height: 100vh; }
+@media print { body { padding: 0; font-size: 8px; } }
+</style></head><body>$body$</body></html>
+`
+
+// wordBox returns the left edge and the height of a word in the PDF, in points.
+func wordBox(t *testing.T, pdf, word string) (left, height float64) {
+	t.Helper()
+	out, err := exec.Command("pdftotext", "-bbox", pdf, "-").Output()
+	if err != nil {
+		t.Fatalf("pdftotext: %v", err)
+	}
+	m := regexp.MustCompile(`xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">` + word + `<`).FindStringSubmatch(string(out))
+	if m == nil {
+		t.Fatalf("%q is not in the PDF:\n%s", word, out)
+	}
+	var n [3]float64
+	for i := range n {
+		if n[i], err = strconv.ParseFloat(m[i+1], 64); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return n[0], n[2] - n[1]
+}
+
+func TestMarc_unpagedKeepsTheUsersDesign(t *testing.T) {
+	r := runMarcWithTemplate(t, ownTemplate, "Hello\n", "-u")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	left, height := wordBox(t, r.pdf, "Hello")
+	// 300 px are 225 pt, and text of 32 px is at least 24 pt tall.
+	if left < 224 || left > 230 {
+		t.Errorf("the text starts at %.0f pt, want the template's 225", left)
+	}
+	if height < 24 {
+		t.Errorf("the text is %.0f pt tall, want the template's 24 or more", height)
+	}
+	if got := pages(t, r.pdf); got != "1" {
+		t.Errorf("-u made %s pages, want 1", got)
+	}
+}
+
+func TestMarc_newpageDirectlyBelowText(t *testing.T) {
+	r := runMarc(t, "Before\n\\newpage\nAfter\n")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	if got := pages(t, r.pdf); got != "2" {
+		t.Errorf("got %s pages, want 2", got)
+	}
+	if got := text(t, r.pdf); strings.Contains(got, "pagebreak") {
+		t.Errorf("the page break is printed as text:\n%s", got)
 	}
 }

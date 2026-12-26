@@ -26,22 +26,16 @@ const (
 	// points (200 inches), at Chromium's 96 px per inch.
 	maxPageHeightPx = 200 * 96
 
-	// unpagedBaseCSS pins the on-screen look in the print pass too. It
-	// is injected as plain (non-@media) CSS after the template's styles,
-	// so it wins over a template's own @media print overrides. The
-	// values mirror the starter template's screen layout.
+	// unpagedBaseCSS is the little that both passes need on top of the
+	// template. It never touches the look, which is the template's job.
 	//
-	// The sourceCode rules go the other way: pandoc's highlighting CSS
-	// wraps long code lines only in @media print, which made the print
-	// pass taller than the measured screen layout and pushed the end of
-	// the document onto a second page. A PDF can't scroll, so they apply
-	// that wrapping in both passes.
-	//
-	// The last rule switches off every page break, \newpage included: with
-	// one the PDF would get a second page as tall as the whole document.
+	// Long lines of code wrap, because a PDF can't scroll sideways. A body
+	// as tall as the window would be as tall as the whole page when printed
+	// and, with its margins, spill onto a second one. And with a page break,
+	// \newpage included, the PDF would get a second page as tall as the
+	// document.
 	unpagedBaseCSS = `html { width: 900px; }
-body { padding: 3rem 1.5rem; font-size: 16px; }
-main { max-width: 740px; }
+html, body { height: auto !important; min-height: 0 !important; }
 pre > code.sourceCode { white-space: pre-wrap; }
 pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
 * { break-before: auto !important; break-after: auto !important; }`
@@ -57,12 +51,30 @@ window.addEventListener('load', function () {
 </script>`
 )
 
-var measuredHeightRe = regexp.MustCompile(`data-marc-height="(\d+)"`)
+var (
+	measuredHeightRe = regexp.MustCompile(`data-marc-height="(\d+)"`)
+	styleElementRe   = regexp.MustCompile(`(?is)<style[^>]*>.*?</style>`)
+	mediaRuleRe      = regexp.MustCompile(`(?i)@media[^{;]*`)
+	printRe          = regexp.MustCompile(`(?i)\bprint\b`)
+	screenRe         = regexp.MustCompile(`(?i)\bscreen\b`)
+)
+
+// useScreenDesign makes the print pass follow the template's rules for the
+// screen, since a PDF without pages is read there. Chromium has no option for
+// that, so the rules themselves change: those for the screen apply always,
+// those for print to "speech", which never applies here.
+func useScreenDesign(html string) string {
+	return styleElementRe.ReplaceAllStringFunc(html, func(style string) string {
+		return mediaRuleRe.ReplaceAllStringFunc(style, func(rule string) string {
+			return screenRe.ReplaceAllString(printRe.ReplaceAllString(rule, "speech"), "all")
+		})
+	})
+}
 
 // MeasurementHTML returns html prepared for the measuring pass: the
 // unpaged base CSS plus the script that records the document height.
 func MeasurementHTML(html string) (string, error) {
-	withCSS, err := insertBefore(html, "</head>", "<style>\n"+unpagedBaseCSS+"\n</style>\n", strings.Index)
+	withCSS, err := insertBefore(useScreenDesign(html), "</head>", "<style>\n"+unpagedBaseCSS+"\n</style>\n", strings.Index)
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +88,7 @@ func MeasurementHTML(html string) (string, error) {
 func UnpagedHTML(html string, heightPx int) (string, error) {
 	css := fmt.Sprintf("<style>\n%s\n@page { size: %dpx %dpx; margin: 0; }\n</style>\n",
 		unpagedBaseCSS, unpagedWidthPx, heightPx+unpagedSlackPx)
-	return insertBefore(html, "</head>", css, strings.Index)
+	return insertBefore(useScreenDesign(html), "</head>", css, strings.Index)
 }
 
 // TooTallWarning returns what to tell the user when a page for content

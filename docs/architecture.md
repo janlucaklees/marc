@@ -12,7 +12,8 @@
 
 Chromium has no option for the size of a page, but it follows the size the CSS asks for (`@page`). So marc loads the document once, measures its height, writes that height into the CSS and prints (`unpaged.go`).
 
-- Both passes must have the same layout, or the end of the text lands on a second page. That is why the CSS for `-u` overrides the print rules of the template, with one exception: long lines of code wrap in both passes, because a PDF cannot scroll sideways.
+- The look is the template's design for the screen. Chromium prints with the rules for print, so marc changes the `@media` rules in the HTML: those for the screen always apply, those for print never.
+- Both passes must have the same layout, or the end of the text lands on a second page. So the few rules marc adds go into both: a width of 900 pixels, wrapped lines of code, and a body that is never stretched to the height of the window.
 - Page breaks are switched off, `\newpage` included.
 - The PDF format allows pages of up to 14,400 points (200 inches). Above that marc still makes the PDF and prints a warning.
 

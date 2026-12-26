@@ -7,8 +7,8 @@ description: Turn Markdown into a PDF in the user's own design with the marc com
 
 marc turns a Markdown file into a PDF with the user's HTML template. The design is the template's job, yours is the text.
 
-1. **Check that it is there:** `command -v marc`. If not, tell the user it is missing and link <https://github.com/janlucaklees/marc#install>. Don't build the PDF another way without asking.
-2. **Write the text** into a Markdown file, with one `# ` heading at the top as the title. Use headings, lists, tables, code blocks and Mermaid diagrams. No HTML and no styling: it would work against the template. Keep the file, so the user can correct a sentence and run marc again.
+1. **Check that it is there:** `marc -h` works and lists `-u`. If not, tell the user it is missing or too old and link <https://github.com/janlucaklees/marc#install>. Don't build the PDF another way without asking.
+2. **Write the text** into a Markdown file, with one `# ` heading at the top as the title. Use headings, lists, tables and code blocks. Mermaid diagrams work with the starter template and an internet connection; check in the PDF that they were drawn. No HTML and no styling: it would work against the template. Keep the file, so the user can correct a sentence and run marc again.
 3. **Choose the form:**
    - To read on a screen, or when nothing was said: `marc -u report.md`. One long page, nothing is cut in two.
    - To print, or when the user wants pages: `marc report.md`. `\newpage` on a line of its own starts a new page.

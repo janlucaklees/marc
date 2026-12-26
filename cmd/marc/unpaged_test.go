@@ -85,3 +85,17 @@ func TestTooTallWarning(t *testing.T) {
 		t.Errorf("warning does not name the height and the limit: %q", got)
 	}
 }
+
+func TestUseScreenDesign(t *testing.T) {
+	for name, c := range map[string]struct{ input, want string }{
+		"print":       {"<style>@media print { a }</style>", "<style>@media speech { a }</style>"},
+		"screen":      {"<style>@media screen{ a }</style>", "<style>@media all{ a }</style>"},
+		"both":        {"<style>@media screen, print { a }</style>", "<style>@media all, speech { a }</style>"},
+		"width":       {"<style>@media (max-width: 600px) { a }</style>", "<style>@media (max-width: 600px) { a }</style>"},
+		"in the text": {"<p>@media print { a }</p>", "<p>@media print { a }</p>"},
+	} {
+		if got := useScreenDesign(c.input); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}

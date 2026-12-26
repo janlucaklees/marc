@@ -4,7 +4,7 @@ excludes = [
 	"CHANGELOG.md",
 	"flake.lock",
 	".release-please-manifest.json",
-	# pandoc templates: Prettier takes their `$if(...)$` for text and moves it.
+	# A pandoc template: Prettier stops at its `$if(...)$`. See docs/deviations.md.
 	"cmd/marc/template.html",
 ]
 

@@ -6,6 +6,12 @@ Reason: marc is a command that others install. In Go it is a single small file w
 Ends: permanent
 Approved: open
 
+**R7 One formatter and one linter per language.**
+Instead: Prettier leaves out one file, `cmd/marc/template.html`.
+Reason: it is a pandoc template, not plain HTML. Prettier stops at pandoc's placeholders with a syntax error.
+Ends: permanent
+Approved: open
+
 **R14 Licence.**
 Instead: MIT, not the default PolyForm Noncommercial.
 Reason: marc should spread. Lists and communities for command line tools expect an open source licence.

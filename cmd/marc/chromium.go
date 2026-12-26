@@ -7,6 +7,7 @@ func chromiumCandidates(goos string) []string {
 		"google-chrome",
 		"google-chrome-stable",
 		"brave-browser",
+		"brave",
 	}
 
 	switch goos {

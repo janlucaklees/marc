@@ -2,32 +2,6 @@ package main
 
 import "testing"
 
-func TestPreprocessNewpage_replacesMarker(t *testing.T) {
-	input := "Section one.\n\n\\newpage\n\n## Section two\n"
-	want := "Section one.\n\n::: pagebreak\n:::\n\n## Section two\n"
-	got := PreprocessNewpage(input)
-	if got != want {
-		t.Errorf("PreprocessNewpage() = %q, want %q", got, want)
-	}
-}
-
-func TestPreprocessNewpage_multipleMarkers(t *testing.T) {
-	input := "a\\newpageb\\newpagec"
-	want := "a::: pagebreak\n:::b::: pagebreak\n:::c"
-	got := PreprocessNewpage(input)
-	if got != want {
-		t.Errorf("PreprocessNewpage() = %q, want %q", got, want)
-	}
-}
-
-func TestPreprocessNewpage_noMarker(t *testing.T) {
-	input := "nothing to replace here"
-	got := PreprocessNewpage(input)
-	if got != input {
-		t.Errorf("PreprocessNewpage() = %q, want unchanged %q", got, input)
-	}
-}
-
 func TestExtractTitle_findsFirstHeading(t *testing.T) {
 	src := "intro text\n# Systemdokumentation Renaissance\n\nmore text\n# Second Heading\n"
 	got := ExtractTitle(src)

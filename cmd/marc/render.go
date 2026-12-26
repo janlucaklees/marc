@@ -1,7 +1,9 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,11 @@ import (
 // folded into that paragraph as inline text.
 const pandocInputFormat = "markdown+lists_without_preceding_blankline"
 
+// pagebreakFilter is the pandoc filter that handles `\newpage`.
+//
+//go:embed pagebreak.lua
+var pagebreakFilter []byte
+
 // RenderOptions bundles everything needed to render a single Markdown
 // file to PDF.
 type RenderOptions struct {
@@ -23,10 +30,13 @@ type RenderOptions struct {
 	PandocBin    string
 	ChromiumBin  string
 	Unpaged      bool
+	// Warnings receives a line for everything the user should know about
+	// a PDF that was made nevertheless.
+	Warnings io.Writer
 }
 
 // Render runs the full pandoc -> Chromium pipeline: it reads
-// InputPath, rewrites \newpage markers, extracts a document title,
+// InputPath, extracts a document title,
 // invokes pandoc against TemplatePath to produce a self-contained
 // HTML file, invokes Chromium in headless mode to print that HTML to
 // PDF, and moves the result to OutputPath. Intermediate files live in
@@ -38,18 +48,23 @@ func Render(opts RenderOptions) error {
 	}
 
 	title := ExtractTitle(string(raw))
-	processed := PreprocessNewpage(string(raw))
 
 	tmpDir, err := os.MkdirTemp("", "marc-*")
 	if err != nil {
 		return fmt.Errorf("creating temp dir: %w", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	htmlPath := filepath.Join(tmpDir, "output.html")
 
+	filterPath := filepath.Join(tmpDir, "pagebreak.lua")
+	if err := os.WriteFile(filterPath, pagebreakFilter, 0o644); err != nil {
+		return err
+	}
+
 	pandocArgs := []string{
 		"--from", pandocInputFormat,
+		"--lua-filter", filterPath,
 		"--template", opts.TemplatePath,
 		"--embed-resources",
 		"--standalone",
@@ -64,34 +79,19 @@ func Render(opts RenderOptions) error {
 	// would if you ran pandoc by hand from that directory - matching
 	// render.sh, which always ran pandoc from the project dir.
 	pandocCmd.Dir = filepath.Dir(opts.InputPath)
-	pandocCmd.Stdin = strings.NewReader(processed)
+	pandocCmd.Stdin = strings.NewReader(MarkNewpages(string(raw)))
 	if out, err := pandocCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("pandoc failed: %w\n%s", err, out)
 	}
 
-	if opts.Unpaged {
-		if err := makeUnpaged(opts.ChromiumBin, htmlPath, tmpDir); err != nil {
-			return err
-		}
-	}
-
 	tmpPDFPath := filepath.Join(tmpDir, "output.pdf")
-	chromiumArgs := []string{
-		"--headless",
-		"--disable-gpu",
-		"--no-sandbox",
-		"--run-all-compositor-stages-before-draw",
-		"--no-pdf-header-footer",
-		"--print-to-pdf-no-header",
-		"--print-to-pdf=" + tmpPDFPath,
-		"file://" + htmlPath,
+	if opts.Unpaged {
+		err = printUnpaged(opts.ChromiumBin, htmlPath, tmpPDFPath, tmpDir, opts.Warnings)
+	} else {
+		err = printPaged(opts.ChromiumBin, htmlPath, tmpPDFPath)
 	}
-	out, err := exec.Command(opts.ChromiumBin, chromiumArgs...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("chromium failed: %w\n%s", err, out)
-	}
-	if _, err := os.Stat(tmpPDFPath); err != nil {
-		return fmt.Errorf("chromium exited successfully but produced no PDF; its output:\n%s", out)
+		return err
 	}
 
 	if err := moveFile(tmpPDFPath, opts.OutputPath); err != nil {
@@ -100,50 +100,27 @@ func Render(opts RenderOptions) error {
 	return nil
 }
 
-// makeUnpaged rewrites the HTML at htmlPath so that printing it yields
-// one page as tall as the content. It first loads a measuring copy in
-// headless Chromium (--dump-dom, with a virtual-time budget so async
-// content like Mermaid can finish) to learn the content height, then
-// writes the final HTML with a matching @page size.
-func makeUnpaged(chromiumBin, htmlPath, tmpDir string) error {
-	html, err := os.ReadFile(htmlPath)
-	if err != nil {
-		return err
-	}
-	measureHTML, err := MeasurementHTML(string(html))
-	if err != nil {
-		return err
-	}
-	measurePath := filepath.Join(tmpDir, "measure.html")
-	if err := os.WriteFile(measurePath, []byte(measureHTML), 0o644); err != nil {
-		return err
-	}
-
-	cmd := exec.Command(chromiumBin,
+// printPaged prints the HTML file to a PDF with the pages the template asks
+// for.
+func printPaged(chromiumBin, htmlPath, pdfPath string) error {
+	chromiumArgs := []string{
 		"--headless",
 		"--disable-gpu",
 		"--no-sandbox",
-		fmt.Sprintf("--window-size=%d,1000", unpagedWidthPx),
-		"--virtual-time-budget=10000",
-		"--dump-dom",
-		"file://"+measurePath,
-	)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	dom, err := cmd.Output()
-	if err != nil {
-		return fmt.Errorf("chromium (measuring pass) failed: %w\n%s", err, stderr.String())
+		"--run-all-compositor-stages-before-draw",
+		"--no-pdf-header-footer",
+		"--print-to-pdf-no-header",
+		"--print-to-pdf=" + pdfPath,
+		"file://" + htmlPath,
 	}
-	height, err := ParseMeasuredHeight(string(dom))
+	out, err := exec.Command(chromiumBin, chromiumArgs...).CombinedOutput()
 	if err != nil {
-		return err
+		return fmt.Errorf("chromium failed: %w\n%s", err, out)
 	}
-
-	final, err := UnpagedHTML(string(html), height)
-	if err != nil {
-		return err
+	if _, err := os.Stat(pdfPath); err != nil {
+		return fmt.Errorf("chromium exited successfully but produced no PDF; its output:\n%s", out)
 	}
-	return os.WriteFile(htmlPath, []byte(final), 0o644)
+	return nil
 }
 
 // moveFile moves src to dst, falling back to copy+remove if a direct

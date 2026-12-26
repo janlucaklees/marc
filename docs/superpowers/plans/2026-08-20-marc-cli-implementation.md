@@ -28,6 +28,7 @@
 ### Task 1: Remove Renaissance-specific content
 
 **Files:**
+
 - Delete: `Readme.md`, `Readme (1).md`, `docker-compose.yaml`, `.env`, `output.html`, `Systemdokumentation Renaissance (vorläufig).pdf`, `Installationsprotokoll Renaissance zweiter Teil vom 30.07.2026.pdf`, `.attachments.1259797/`, `attachments.1259797.zip`, `935-101.pdf`
 
 **Interfaces:** None — this task only removes files, no code.
@@ -58,12 +59,14 @@ Expected: the `ls` check prints "confirmed removed"; `git status --short` shows 
 ### Task 2: Project scaffolding, `\newpage` preprocessing, and title extraction
 
 **Files:**
+
 - Create: `go.mod`
 - Create: `Makefile`
 - Create: `preprocess.go`
 - Test: `preprocess_test.go`
 
 **Interfaces:**
+
 - Produces: `PreprocessNewpage(src string) string`, `ExtractTitle(src string) string` — both used by `render.go` in Task 7.
 
 - [ ] **Step 1: Initialize the Go module**
@@ -250,10 +253,12 @@ git commit -m "feat: scaffold marc Go module, port newpage/title preprocessing"
 ### Task 3: Config loading
 
 **Files:**
+
 - Create: `config.go`
 - Test: `config_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing from earlier tasks.
 - Produces: `type Config struct { PandocBin, ChromiumBin string }`, `ConfigDir() (string, error)`, `LoadConfig(dir string) (Config, error)` — used by `main.go` in Task 7.
 
@@ -435,10 +440,12 @@ git commit -m "feat: load marc config.toml (pandoc_bin/chromium_bin overrides)"
 ### Task 4: Binary resolution
 
 **Files:**
+
 - Create: `binary.go`
 - Test: `binary_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing from earlier tasks (takes a `lookup func(string) (string, error)` so it doesn't depend on `Config` directly).
 - Produces: `ResolveBinary(toolLabel, configured string, candidates []string, lookup func(string) (string, error)) (string, error)` — used by `main.go` in Task 7 with `exec.LookPath` as `lookup`.
 
@@ -569,10 +576,12 @@ git commit -m "feat: resolve pandoc/chromium binaries from config or PATH"
 ### Task 5: Template resolution
 
 **Files:**
+
 - Create: `template.go`
 - Test: `template_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing from earlier tasks.
 - Produces: `ErrNoTemplate` (error value), `TemplatesDir(configDir string) string`, `ListTemplates(templatesDir string) ([]string, error)`, `TemplatePath(templatesDir, name string) (string, error)`, `IsInteractive(f *os.File) bool`, `PromptTemplate(names []string, in io.Reader, out io.Writer) (string, error)` — all used by `main.go` in Task 7.
 
@@ -826,10 +835,12 @@ git commit -m "feat: resolve and interactively prompt for marc templates"
 ### Task 6: Output path helper
 
 **Files:**
+
 - Create: `paths.go`
 - Test: `paths_test.go`
 
 **Interfaces:**
+
 - Consumes: nothing from earlier tasks.
 - Produces: `DefaultOutputPath(inputPath string) string` — used by `main.go` in Task 7.
 
@@ -917,10 +928,12 @@ git commit -m "feat: default PDF output path from input basename"
 ### Task 7: Render pipeline, CLI wiring, and manual verification
 
 **Files:**
+
 - Create: `render.go`
 - Create: `main.go`
 
 **Interfaces:**
+
 - Consumes: `PreprocessNewpage`, `ExtractTitle` (Task 2), `Config`, `ConfigDir`, `LoadConfig` (Task 3), `ResolveBinary` (Task 4), `ErrNoTemplate`, `TemplatesDir`, `ListTemplates`, `TemplatePath`, `IsInteractive`, `PromptTemplate` (Task 5), `DefaultOutputPath` (Task 6).
 - Produces: the `marc` binary itself (`func main()`). Nothing else consumes this — it's the top of the call graph.
 
@@ -1240,6 +1253,7 @@ git commit -m "feat: wire up marc CLI (render pipeline + flag parsing)"
 ### Task 8: Final cleanup and CLAUDE.md rewrite
 
 **Files:**
+
 - Delete: `render.sh`, `template.tex`, `goal.pdf`, `.playwright-mcp/`
 - Modify: `CLAUDE.md`
 
@@ -1261,6 +1275,7 @@ rm -rf .playwright-mcp
 - [ ] **Step 3: Rewrite CLAUDE.md for the marc CLI project**
 
 Replace `CLAUDE.md`'s content (keep the required prefix) to describe:
+
 - What `marc` is: a Go CLI that renders any Markdown file to PDF via pandoc + headless Chromium, using a dotfiles-managed, named template (`~/.config/marc/templates/<name>/template.html`, or `$XDG_CONFIG_HOME/marc/templates/<name>/` if set).
 - Commands: `make build`, `make install`, `make test` (or `go test ./...`).
 - Architecture/file map: `main.go` (CLI wiring), `render.go` (pandoc/Chromium pipeline), `config.go` (XDG config + `config.toml`), `binary.go` (pandoc/Chromium binary resolution), `template.go` (template resolution + interactive prompt), `paths.go` (default output path), `preprocess.go` (`\newpage` rewrite + title extraction) — each with its own `_test.go`.

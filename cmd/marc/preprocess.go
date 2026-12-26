@@ -1,14 +1,22 @@
 package main
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
-// PreprocessNewpage rewrites literal `\newpage` markers in Markdown
-// source into pandoc's `::: pagebreak :::` fenced-div syntax, matching
-// the sed step from the original render.sh script. `\newpage` is not
-// native Markdown/pandoc syntax; the pagebreak div, handled via
-// template.html's raw-attribute CSS, is.
-func PreprocessNewpage(src string) string {
-	return strings.ReplaceAll(src, `\newpage`, "::: pagebreak\n:::")
+// pageBreakMarker stands for `\newpage` while pandoc reads the text. The
+// command itself won't do: pandoc takes it for TeX and swallows what follows,
+// a link on the next line for example, as its argument.
+const pageBreakMarker = "marcPageBreakMarker"
+
+var newpageRe = regexp.MustCompile(`(?m)^([ \t>]*)\\newpage((?:\{\})?[ \t]*\r?)$`)
+
+// MarkNewpages puts the marker in place of every line with nothing but
+// `\newpage`. The filter pagebreak.lua takes it from there; it knows which of
+// them are code.
+func MarkNewpages(src string) string {
+	return newpageRe.ReplaceAllString(src, "${1}"+pageBreakMarker+"${2}")
 }
 
 // ExtractTitle returns the text of the first top-level Markdown

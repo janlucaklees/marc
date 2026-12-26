@@ -1,0 +1,70 @@
+name: Master
+
+on:
+  push:
+    branches: [master]
+
+# Queue, never cancel: a cancelled run would leave `stable` behind.
+concurrency:
+  group: master
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: jdx/mise-action@v5
+      - run: mise run check
+      - run: mise run test:smoke
+
+  promote:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: git push origin HEAD:refs/heads/stable
+
+  # In this workflow and after `promote`: a release is made only from a commit
+  # that passed its tests, and its downloads are built from `stable`.
+  release:
+    needs: promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          # Pull requests made with the workflow's own token start no checks,
+          # and `master` would never take them.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      - uses: actions/checkout@v7
+        if: steps.release.outputs.release_created
+        with:
+          ref: stable
+      - uses: jdx/mise-action@v5
+        if: steps.release.outputs.release_created
+        with:
+          cache: false # a release is built from nothing but `stable`
+      - run: mise run build:release
+        if: steps.release.outputs.release_created
+      - run: gh release upload "$TAG" dist/*
+        if: steps.release.outputs.release_created
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}

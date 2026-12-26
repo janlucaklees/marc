@@ -1,11 +1,10 @@
-/.superpowers/
 /bin/
+/dist/
+/vendor/
+/.cache/
+/.superpowers/
 
-# Templates and local config are dotfiles-managed, never part of this
-# repo (see CLAUDE.md, "Templates and config live outside this repo").
-# These entries only guard against accidents - this repo never
-# expects to have any of them. (cmd/marc/template.html and
-# cmd/marc/config.example.toml are the tracked starter assets marc
-# embeds and bootstraps from - not covered by this guard.)
+# Templates and settings belong to the user, not to this repository. marc's
+# own starter files are in cmd/marc/.
 /templates/
 /config.toml

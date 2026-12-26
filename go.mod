@@ -1,5 +1,5 @@
-module marc
+module github.com/janlucaklees/marc
 
 go 1.23
 
-require github.com/BurntSushi/toml v1.6.0 // indirect
+require github.com/BurntSushi/toml v1.6.0

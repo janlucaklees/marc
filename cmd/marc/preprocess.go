@@ -10,7 +10,7 @@ import (
 // a link on the next line for example, as its argument.
 const pageBreakMarker = "marcPageBreakMarker"
 
-var newpageRe = regexp.MustCompile(`(?m)^([ \t>]*)\\newpage(?:\{\})?[ \t]*(\r?)$`)
+var newpageRe = regexp.MustCompile(`(?m)^([ \t>]*)\\newpage((?:\{\})?[ \t]*\r?)$`)
 
 // MarkNewpages puts the marker in place of every line with nothing but
 // `\newpage`. The filter pagebreak.lua takes it from there; it knows which of

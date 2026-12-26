@@ -4,6 +4,10 @@
 
 local MARKER = "marcPageBreakMarker"
 
+local function is_marker(inline)
+  return inline.t == "Str" and (inline.text == MARKER or inline.text == MARKER .. "{}")
+end
+
 local function restore(el)
   local text, count = el.text:gsub(MARKER, "\\newpage")
   if count > 0 then
@@ -26,7 +30,7 @@ local function split(new_block)
       part = {}
     end
     for _, inline in ipairs(el.content) do
-      if inline.t == "Str" and inline.text == MARKER then
+      if is_marker(inline) then
         found = true
         finish()
         table.insert(blocks, pandoc.Div({}, pandoc.Attr("", { "pagebreak" })))
@@ -54,7 +58,7 @@ return {
   -- Where no page can break, such as in a heading, nothing is left of it.
   {
     Str = function(el)
-      if el.text == MARKER then
+      if is_marker(el) then
         return {}
       end
     end,

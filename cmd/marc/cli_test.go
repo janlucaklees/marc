@@ -268,6 +268,7 @@ func TestMarc_unpagedFollowsTheTemplatesOtherRules(t *testing.T) {
 func TestMarc_newpageNextToCode(t *testing.T) {
 	for name, c := range map[string]struct{ input, pages, shown string }{
 		"in a code block":                {"```tex\n\\newpage\n```\n", "1", `\newpage`},
+		"in a code block, with braces":   {"```tex\n\\newpage{}\n```\n", "1", `\newpage{}`},
 		"in a sentence":                  {"Write `\\newpage` here.\n", "1", `\newpage`},
 		"in code indented by a tab":      {"Text\n\n\tls\n\t\\newpage\n", "1", `\newpage`},
 		"after code in a list":           {"- ```sh\n  ls\n  ```\n\n\\newpage\n\nAfter\n", "2", "After"},

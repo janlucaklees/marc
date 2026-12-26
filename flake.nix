@@ -14,6 +14,7 @@
           reuse
           treefmt
           prettier
+          djlint
           shfmt
           nixfmt
           shellcheck

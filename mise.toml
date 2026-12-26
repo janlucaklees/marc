@@ -65,6 +65,11 @@ run = "mise run --jobs 1 'lint:*'"
 depends = ["deps"]
 run = "{{vars.nix}} golangci-lint run ./..."
 
+[tasks."lint:template"]
+# H025 takes the `$if(...)$` in the <html> tag for a broken tag. H030 asks for a
+# description for search engines, which a PDF has no use for.
+run = "{{vars.nix}} djlint --lint --quiet --ignore H025,H030 cmd/marc/template.html"
+
 [tasks."lint:shell"]
 run = "git ls-files -z '*.sh' | xargs -0r {{vars.nix}} shellcheck"
 

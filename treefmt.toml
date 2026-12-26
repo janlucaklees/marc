@@ -4,14 +4,20 @@ excludes = [
 	"CHANGELOG.md",
 	"flake.lock",
 	".release-please-manifest.json",
-	# A pandoc template: Prettier stops at its `$if(...)$`. See docs/deviations.md.
-	"cmd/marc/template.html",
 ]
 
 [formatter.prettier]
 command = "prettier"
 options = ["--write", "--log-level", "warn"]
 includes = ["*.{json,jsonc,css,html,md,yml,yaml}"]
+excludes = ["cmd/marc/template.html"]
+
+# A pandoc template: Prettier stops at its `$if(...)$`. djLint ends with 1 when
+# it changed a file, which treefmt would take for an error.
+[formatter.djlint]
+command = "sh"
+options = ["-c", "djlint --reformat --quiet --indent 2 --format-css --indent-css 2 --format-js --indent-js 2 \"$@\" >/dev/null || [ $? -eq 1 ]", "djlint"]
+includes = ["cmd/marc/template.html"]
 
 [formatter.gofmt]
 command = "gofmt"

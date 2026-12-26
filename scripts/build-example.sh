@@ -16,7 +16,7 @@ pdftoppm -r 110 -png -singlefile docs/example/report.pdf "$work/unpaged"
 
 {
 	cat docs/example/comparison.html
-	echo '<section><h2>marc report.md</h2><div class="sheets">'
+	echo '<main><section><h2>marc report.md</h2><div class="sheets">'
 	for page in "$work"/page-*.png; do
 		echo "<img src='$page'>"
 	done

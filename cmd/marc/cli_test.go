@@ -108,6 +108,25 @@ func TestMarc_unpaged(t *testing.T) {
 	}
 }
 
+func TestMarc_unpagedTooTall(t *testing.T) {
+	if testing.Short() {
+		t.Skip("in the full set only")
+	}
+	r := runMarc(t, strings.Repeat("One more paragraph.\n\n", 600)+"The end.\n", "-u")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	if !strings.Contains(r.stderr, "marc: warning: the page is ") {
+		t.Errorf("no warning about the height: %s", r.stderr)
+	}
+	if got := pages(t, r.pdf); got != "1" {
+		t.Errorf("-u made %s pages, want 1", got)
+	}
+	if !strings.Contains(text(t, r.pdf), "The end.") {
+		t.Error("the end of the text is missing from the PDF")
+	}
+}
+
 func TestMarc_emptyFile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("in the full set only")

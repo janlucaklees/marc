@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,9 @@ type RenderOptions struct {
 	PandocBin    string
 	ChromiumBin  string
 	Unpaged      bool
+	// Warnings receives a line for everything the user should know about
+	// a PDF that was made nevertheless.
+	Warnings io.Writer
 }
 
 // Render runs the full pandoc -> Chromium pipeline: it reads
@@ -70,7 +74,7 @@ func Render(opts RenderOptions) error {
 	}
 
 	if opts.Unpaged {
-		if err := makeUnpaged(opts.ChromiumBin, htmlPath, tmpDir); err != nil {
+		if err := makeUnpaged(opts.ChromiumBin, htmlPath, tmpDir, opts.Warnings); err != nil {
 			return err
 		}
 	}
@@ -103,9 +107,10 @@ func Render(opts RenderOptions) error {
 // makeUnpaged rewrites the HTML at htmlPath so that printing it yields
 // one page as tall as the content. It first loads a measuring copy in
 // headless Chromium (--dump-dom, with a virtual-time budget so async
-// content like Mermaid can finish) to learn the content height, then
-// writes the final HTML with a matching @page size.
-func makeUnpaged(chromiumBin, htmlPath, tmpDir string) error {
+// content like Mermaid can finish) to learn the content height, warns
+// when that is more than a PDF page may have, then writes the final HTML
+// with a matching @page size.
+func makeUnpaged(chromiumBin, htmlPath, tmpDir string, warnings io.Writer) error {
 	html, err := os.ReadFile(htmlPath)
 	if err != nil {
 		return err
@@ -137,6 +142,10 @@ func makeUnpaged(chromiumBin, htmlPath, tmpDir string) error {
 	height, err := ParseMeasuredHeight(string(dom))
 	if err != nil {
 		return err
+	}
+
+	if warning := TooTallWarning(height); warning != "" {
+		_, _ = fmt.Fprintf(warnings, "marc: warning: %s\n", warning)
 	}
 
 	final, err := UnpagedHTML(string(html), height)

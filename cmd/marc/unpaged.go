@@ -22,6 +22,10 @@ const (
 	// second page.
 	unpagedSlackPx = 4
 
+	// maxPageHeightPx is the tallest page the PDF format allows: 14,400
+	// points (200 inches), at Chromium's 96 px per inch.
+	maxPageHeightPx = 200 * 96
+
 	// unpagedBaseCSS pins the on-screen look in the print pass too. It
 	// is injected as plain (non-@media) CSS after the template's styles,
 	// so it wins over a template's own @media print overrides. The
@@ -73,6 +77,19 @@ func UnpagedHTML(html string, heightPx int) (string, error) {
 	css := fmt.Sprintf("<style>\n%s\n@page { size: %dpx %dpx; margin: 0; }\n</style>\n",
 		unpagedBaseCSS, unpagedWidthPx, heightPx+unpagedSlackPx)
 	return insertBefore(html, "</head>", css, strings.Index)
+}
+
+// TooTallWarning returns what to tell the user when a page for content
+// of heightPx is taller than the PDF format allows, or "" when it fits.
+func TooTallWarning(heightPx int) string {
+	pagePx := heightPx + unpagedSlackPx
+	if pagePx <= maxPageHeightPx {
+		return ""
+	}
+	const metersPerPx = 0.0254 / 96
+	return fmt.Sprintf("the page is %.1f m long, but the PDF format allows only %.1f m (200 inches). "+
+		"Some viewers, Adobe Reader among them, may show it blank; leave out -u to get normal pages",
+		float64(pagePx)*metersPerPx, maxPageHeightPx*metersPerPx)
 }
 
 // ParseMeasuredHeight extracts the height recorded by measureScript

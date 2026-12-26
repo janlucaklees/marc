@@ -147,6 +147,7 @@ func run() int {
 		PandocBin:    pandocBin,
 		ChromiumBin:  chromiumBin,
 		Unpaged:      unpaged,
+		Warnings:     os.Stderr,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "marc: %v\n", err)
 		return 1

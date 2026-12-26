@@ -38,7 +38,7 @@ A line with nothing but `\newpage` starts a new page; with `-u` it does nothing.
 
 ## Make it your design
 
-The first run puts a starter template into `~/.config/marc/templates/default/template.html`. It is plain HTML and CSS: change fonts, colours and margins, or add your logo. With `-u`, marc uses the design for the screen and leaves out what is in `@media print`; the page is 900 pixels wide. The words between dollar signs, such as `$body$`, are [pandoc's placeholders](https://pandoc.org/MANUAL.html#templates).
+The first run puts a starter template into `~/.config/marc/templates/default/template.html`. It is plain HTML and CSS: change fonts, colours and margins, or add your logo. With `-u`, marc uses the design for the screen on a page 900 pixels wide. Rules for print and `@page` don't count there, so give `body` a padding of its own. `\newpage` needs the rule for `.pagebreak` from the starter template. The words between dollar signs, such as `$body$`, are [pandoc's placeholders](https://pandoc.org/MANUAL.html#templates).
 
 Every folder in `~/.config/marc/templates/` (or `$XDG_CONFIG_HOME/marc/templates/`) with a `template.html` in it is a template of its own. `~/.config/marc/config.toml` sets which one is the default, and where pandoc and the browser are if marc does not find them.
 

@@ -1,21 +1,20 @@
 package main
 
 import (
+	"context"
+	"encoding/base64"
 	"fmt"
-	"regexp"
+	"io"
+	"os"
+	"path/filepath"
 	"strconv"
-	"strings"
+	"time"
 )
 
-// Unpaged rendering produces a PDF with a single page that is exactly
-// as tall as the document. Chromium's --print-to-pdf has no page-size
-// flag, but it honors a CSS @page size, so Render measures the content
-// height in a first headless pass and bakes it into @page for the
-// second (print) pass.
+// Unpaged rendering produces a PDF with a single page that is exactly as tall
+// as the document: marc loads it in Chromium, measures its height and prints
+// it onto a page of that size.
 const (
-	// unpagedWidthPx is both the Chromium viewport width during
-	// measurement and the PDF page width, so the layout is identical in
-	// both passes.
 	unpagedWidthPx = 900
 
 	// unpagedSlackPx keeps sub-pixel rounding from spilling onto a
@@ -24,71 +23,140 @@ const (
 
 	// maxPageHeightPx is the tallest page the PDF format allows: 14,400
 	// points (200 inches), at Chromium's 96 px per inch.
-	maxPageHeightPx = 200 * 96
+	maxPageHeightPx = 200 * pxPerInch
+	pxPerInch       = 96
 
-	// unpagedBaseCSS is the little that both passes need on top of the
-	// template. It never touches the look, which is the template's job.
+	unpagedTimeout = 2 * time.Minute
+
+	// unpagedCSS is the little that is needed on top of the template. It
+	// never touches the look, which is the template's job.
 	//
 	// Long lines of code wrap, because a PDF can't scroll sideways. A body
 	// as tall as the window would be as tall as the whole page when printed
 	// and, with its margins, spill onto a second one. And with a page break,
 	// \newpage included, the PDF would get a second page as tall as the
-	// document.
-	unpagedBaseCSS = `html { width: 900px; }
-html, body { height: auto !important; min-height: 0 !important; }
+	// document. Pandoc underlines line numbers on the screen, since they are
+	// links there.
+	unpagedCSS = `html, body { height: auto !important; min-height: 0 !important; }
 pre > code.sourceCode { white-space: pre-wrap; }
 pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+pre > code.sourceCode > span > a:first-child::before { text-decoration: none; }
 * { break-before: auto !important; break-after: auto !important; }`
 
-	// measureScript stores the laid-out document height on <body>
-	// shortly after load, giving async content (Mermaid) time to render.
-	measureScript = `<script>
-window.addEventListener('load', function () {
-  setTimeout(function () {
-    document.body.setAttribute('data-marc-height', String(Math.ceil(document.documentElement.scrollHeight)));
-  }, 1000);
-});
-</script>`
+	// addStyleScript adds a stylesheet to the page; %s is its text, quoted.
+	addStyleScript = `{
+  const style = document.createElement('style');
+  style.textContent = %s;
+  document.head.append(style);
+}`
+
+	// settleScript waits until the fonts are there and the height has stayed
+	// the same for a second, ten at most: Mermaid draws after the page has
+	// loaded.
+	settleScript = `(async () => {
+  await document.fonts.ready;
+  let height = -1, since = Date.now();
+  const end = Date.now() + 10000;
+  while (Date.now() < end && Date.now() - since < 1000) {
+    const now = document.documentElement.scrollHeight;
+    if (now !== height) { height = now; since = Date.now(); }
+    await new Promise(done => setTimeout(done, 50));
+  }
+})()`
 )
 
-var (
-	measuredHeightRe = regexp.MustCompile(`data-marc-height="(\d+)"`)
-	styleElementRe   = regexp.MustCompile(`(?is)<style[^>]*>.*?</style>`)
-	mediaRuleRe      = regexp.MustCompile(`(?i)@media[^{;]*`)
-	printRe          = regexp.MustCompile(`(?i)\bprint\b`)
-	screenRe         = regexp.MustCompile(`(?i)\bscreen\b`)
-)
-
-// useScreenDesign makes the print pass follow the template's rules for the
-// screen, since a PDF without pages is read there. Chromium has no option for
-// that, so the rules themselves change: those for the screen apply always,
-// those for print to "speech", which never applies here.
-func useScreenDesign(html string) string {
-	return styleElementRe.ReplaceAllStringFunc(html, func(style string) string {
-		return mediaRuleRe.ReplaceAllStringFunc(style, func(rule string) string {
-			return screenRe.ReplaceAllString(printRe.ReplaceAllString(rule, "speech"), "all")
-		})
-	})
-}
-
-// MeasurementHTML returns html prepared for the measuring pass: the
-// unpaged base CSS plus the script that records the document height.
-func MeasurementHTML(html string) (string, error) {
-	withCSS, err := insertBefore(useScreenDesign(html), "</head>", "<style>\n"+unpagedBaseCSS+"\n</style>\n", strings.Index)
+// printUnpaged prints the HTML file to a PDF of one page. It warns when that
+// page is taller than the PDF format allows.
+func printUnpaged(chromiumBin, htmlPath, pdfPath, tmpDir string, warnings io.Writer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), unpagedTimeout)
+	defer cancel()
+	b, err := startBrowser(ctx, chromiumBin, filepath.Join(tmpDir, "profile"))
 	if err != nil {
-		return "", err
+		return fmt.Errorf("starting chromium: %w", err)
 	}
-	// The last "</body>", because embedded scripts (e.g. Mermaid) can
-	// contain that string before the real closing tag.
-	return insertBefore(withCSS, "</body>", measureScript+"\n", strings.LastIndex)
+	pdf, err := b.unpagedPDF(htmlPath, warnings)
+	b.close()
+	if err != nil {
+		return fmt.Errorf("chromium failed: %w\n%s", err, b.stderr.String())
+	}
+	return os.WriteFile(pdfPath, pdf, 0o644)
 }
 
-// UnpagedHTML returns html with the unpaged base CSS and a single
-// @page sized to heightPx (plus slack) injected.
-func UnpagedHTML(html string, heightPx int) (string, error) {
-	css := fmt.Sprintf("<style>\n%s\n@page { size: %dpx %dpx; margin: 0; }\n</style>\n",
-		unpagedBaseCSS, unpagedWidthPx, heightPx+unpagedSlackPx)
-	return insertBefore(useScreenDesign(html), "</head>", css, strings.Index)
+func (b *browser) unpagedPDF(htmlPath string, warnings io.Writer) ([]byte, error) {
+	setWindow := func(height int) error {
+		return b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": unpagedWidthPx, "height": height, "deviceScaleFactor": 1, "mobile": false,
+		}, nil)
+	}
+
+	if err := b.call("Page.enable", nil, nil); err != nil {
+		return nil, err
+	}
+	// A PDF without pages is read on a screen, so it gets the template's
+	// design for the screen. Printing would use the one for print.
+	if err := b.call("Emulation.setEmulatedMedia", map[string]any{"media": "screen"}, nil); err != nil {
+		return nil, err
+	}
+	if err := setWindow(1000); err != nil {
+		return nil, err
+	}
+	// The load event of the empty page may still be on its way.
+	if err := b.evaluate("document.readyState === 'complete' || new Promise(done => addEventListener('load', done))", nil); err != nil {
+		return nil, err
+	}
+	delete(b.events, "Page.loadEventFired")
+	var navigated struct{ ErrorText string }
+	if err := b.call("Page.navigate", map[string]any{"url": "file://" + htmlPath}, &navigated); err != nil {
+		return nil, err
+	}
+	if navigated.ErrorText != "" {
+		return nil, fmt.Errorf("loading the document: %s", navigated.ErrorText)
+	}
+	if err := b.waitFor("Page.loadEventFired"); err != nil {
+		return nil, err
+	}
+
+	if err := b.addStyle(unpagedCSS); err != nil {
+		return nil, err
+	}
+	if err := b.evaluate(settleScript, nil); err != nil {
+		return nil, err
+	}
+	// The document counts as at least as tall as the window.
+	if err := setWindow(1); err != nil {
+		return nil, err
+	}
+	var height int
+	if err := b.evaluate("Math.ceil(document.documentElement.scrollHeight)", &height); err != nil {
+		return nil, err
+	}
+	if warning := TooTallWarning(height); warning != "" {
+		_, _ = fmt.Fprintf(warnings, "marc: warning: %s\n", warning)
+	}
+
+	// The page size is set twice: as CSS, because the template may set
+	// another one, and as an option, because rules for a certain width
+	// (`@media (max-width: …)`) follow that one.
+	page := height + unpagedSlackPx
+	if err := b.addStyle(fmt.Sprintf("@page { size: %dpx %dpx !important; margin: 0 !important; }", unpagedWidthPx, page)); err != nil {
+		return nil, err
+	}
+	var printed struct{ Data string }
+	err := b.call("Page.printToPDF", map[string]any{
+		"printBackground":   true,
+		"preferCSSPageSize": true,
+		"paperWidth":        float64(unpagedWidthPx) / pxPerInch,
+		"paperHeight":       float64(page) / pxPerInch,
+		"marginTop":         0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
+	}, &printed)
+	if err != nil {
+		return nil, err
+	}
+	return base64.StdEncoding.DecodeString(printed.Data)
+}
+
+func (b *browser) addStyle(css string) error {
+	return b.evaluate(fmt.Sprintf(addStyleScript, strconv.Quote(css)), nil)
 }
 
 // TooTallWarning returns what to tell the user when a page for content
@@ -98,28 +166,8 @@ func TooTallWarning(heightPx int) string {
 	if pagePx <= maxPageHeightPx {
 		return ""
 	}
-	const metersPerPx = 0.0254 / 96
+	const metersPerPx = 0.0254 / pxPerInch
 	return fmt.Sprintf("the page is %.1f m long, but the PDF format allows only %.1f m (200 inches). "+
 		"Some viewers, Adobe Reader among them, may show it blank; leave out -u to get normal pages",
 		float64(pagePx)*metersPerPx, maxPageHeightPx*metersPerPx)
-}
-
-// ParseMeasuredHeight extracts the height recorded by measureScript
-// from the DOM that Chromium's --dump-dom printed.
-func ParseMeasuredHeight(dom string) (int, error) {
-	m := measuredHeightRe.FindStringSubmatch(dom)
-	if m == nil {
-		return 0, fmt.Errorf("document height not found in rendered DOM (did the page finish loading?)")
-	}
-	return strconv.Atoi(m[1])
-}
-
-// insertBefore inserts insert before the occurrence of tag that find
-// locates (strings.Index for the first, strings.LastIndex for the last).
-func insertBefore(html, tag, insert string, find func(s, substr string) int) (string, error) {
-	i := find(html, tag)
-	if i < 0 {
-		return "", fmt.Errorf("template output has no %s tag; cannot render unpaged", tag)
-	}
-	return html[:i] + insert + html[i:], nil
 }

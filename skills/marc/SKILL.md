@@ -12,7 +12,7 @@ marc turns a Markdown file into a PDF with the user's HTML template. The design 
 3. **Choose the form:**
    - To read on a screen, or when nothing was said: `marc -u report.md`. One long page, nothing is cut in two.
    - To print, or when the user wants pages: `marc report.md`. `\newpage` on a line of its own starts a new page.
-4. **Choose the template** only when the user names one: `-t <name>`. They are the folders in `~/.config/marc/templates/`. Never change a template unless asked to.
+4. **Choose the template** only when the user names one: `-t <name>`. They are the folders in `~/.config/marc/templates/` (or `$XDG_CONFIG_HOME/marc/templates/`). Never change a template unless asked to.
 5. **Look at the result** before you hand it over, and read what marc printed. If it warns that the page is too long, make it again without `-u` and say so.
 
 `-o <path>` puts the PDF somewhere else; without it, it lies next to the Markdown file. Never use `-i`: it waits for an answer in the terminal.

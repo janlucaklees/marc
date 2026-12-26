@@ -241,3 +241,51 @@ func TestMarc_unpagedCodeStartsAtTheLeft(t *testing.T) {
 		t.Errorf("the code starts %.0f pt right of the text", code-text)
 	}
 }
+
+func TestMarc_unpagedFollowsTheTemplatesOtherRules(t *testing.T) {
+	long := "Hello\n\n" + strings.Repeat("Some words to fill the page.\n\n", 80) + "Goodbye\n"
+	for name, style := range map[string]string{
+		"rules for phones":  `<style>body{margin:0;padding:100px} @media screen and (max-width:768px){body{padding:16px}}</style>`,
+		"rules for screens": `<style>body{margin:0;padding:16px} @media (min-width:768px){body{padding:100px}}</style>`,
+		"a print element":   `<style>body{margin:0;padding:100px}</style><style media="print">body{padding:0;font-size:8px}</style>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			template := "<!DOCTYPE html><html><head><title>t</title>" + style + "</head><body>$body$</body></html>"
+			r := runMarcWithTemplate(t, template, long, "-u")
+			if r.err != nil {
+				t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+			}
+			if got := pages(t, r.pdf); got != "1" {
+				t.Errorf("-u made %s pages, want 1", got)
+			}
+			if left, _ := wordBox(t, r.pdf, "Hello"); left < 74 || left > 78 {
+				t.Errorf("the text starts at %.0f pt, want the template's 75", left)
+			}
+		})
+	}
+}
+
+func TestMarc_newpageNextToCode(t *testing.T) {
+	for name, c := range map[string]struct{ input, pages, shown string }{
+		"in a code block":                {"```tex\n\\newpage\n```\n", "1", `\newpage`},
+		"in a sentence":                  {"Write `\\newpage` here.\n", "1", `\newpage`},
+		"in code indented by a tab":      {"Text\n\n\tls\n\t\\newpage\n", "1", `\newpage`},
+		"after code in a list":           {"- ```sh\n  ls\n  ```\n\n\\newpage\n\nAfter\n", "2", "After"},
+		"after code in three backticks":  {"```marc -u``` is a command.\n\n\\newpage\n\nAfter\n", "2", "After"},
+		"twice, with an empty page":      {"Before\n\n\\newpage\n\\newpage\n\nAfter\n", "3", "After"},
+		"at the end of a line of a list": {"- one\n\n\\newpage\n\n- two\n", "2", "two"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := runMarc(t, c.input)
+			if r.err != nil {
+				t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+			}
+			if got := pages(t, r.pdf); got != c.pages {
+				t.Errorf("got %s pages, want %s", got, c.pages)
+			}
+			if got := text(t, r.pdf); !strings.Contains(got, c.shown) {
+				t.Errorf("%q is missing:\n%s", c.shown, got)
+			}
+		})
+	}
+}

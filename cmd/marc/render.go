@@ -1,13 +1,13 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // pandocInputFormat is the pandoc reader (plus extensions) used for
@@ -79,7 +79,7 @@ func Render(opts RenderOptions) error {
 	// would if you ran pandoc by hand from that directory - matching
 	// render.sh, which always ran pandoc from the project dir.
 	pandocCmd.Dir = filepath.Dir(opts.InputPath)
-	pandocCmd.Stdin = bytes.NewReader(raw)
+	pandocCmd.Stdin = strings.NewReader(MarkNewpages(string(raw)))
 	if out, err := pandocCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("pandoc failed: %w\n%s", err, out)
 	}

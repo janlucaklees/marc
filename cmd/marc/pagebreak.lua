@@ -1,44 +1,62 @@
--- Turns `\newpage` into an empty <div class="pagebreak">, which the template's
--- CSS turns into a page break. pandoc reads the marker as a piece of TeX, so
--- the ones in code never get here.
+-- Turns the marker that preprocess.go puts in place of `\newpage` into an
+-- empty <div class="pagebreak">, which the template's CSS turns into a page
+-- break. In code the marker becomes `\newpage` again.
 
-local function is_newpage(el)
-  return el.format:match("tex$") and el.text:match("^%s*\\newpage%s*$")
+local MARKER = "marcPageBreakMarker"
+
+local function restore(el)
+  local text, count = el.text:gsub(MARKER, "\\newpage")
+  if count > 0 then
+    el.text = text
+    return el
+  end
 end
 
-local function pagebreak()
-  return pandoc.Div({}, pandoc.Attr("", { "pagebreak" }))
-end
-
-function RawBlock(el)
-  if not el.format:match("tex$") or el.text:gsub("\\newpage", ""):match("%S") then
-    return nil
-  end
-  local breaks = {}
-  for _ in el.text:gmatch("\\newpage") do
-    table.insert(breaks, pagebreak())
-  end
-  return breaks
-end
-
--- Directly below a line of text, the marker is part of that paragraph, which
--- is split there.
-function Para(el)
-  local blocks, part = {}, {}
-  local function finish()
-    while #part > 0 and part[#part].t:match("Break$") do table.remove(part) end
-    if #part > 0 then table.insert(blocks, pandoc.Para(part)) end
-    part = {}
-  end
-  for _, inline in ipairs(el.content) do
-    if inline.t == "RawInline" and is_newpage(inline) then
+-- The marker can be part of a paragraph, which is split there.
+local function split(new_block)
+  return function(el)
+    local blocks, part, found = {}, {}, false
+    local function finish()
+      while #part > 0 and part[#part].t:match("Break$") do
+        table.remove(part)
+      end
+      if #part > 0 then
+        table.insert(blocks, new_block(part))
+      end
+      part = {}
+    end
+    for _, inline in ipairs(el.content) do
+      if inline.t == "Str" and inline.text == MARKER then
+        found = true
+        finish()
+        table.insert(blocks, pandoc.Div({}, pandoc.Attr("", { "pagebreak" })))
+      elseif #part > 0 or not inline.t:match("Break$") then
+        table.insert(part, inline)
+      end
+    end
+    if found then
       finish()
-      table.insert(blocks, pagebreak())
-    elseif #part > 0 or not inline.t:match("Break$") then
-      table.insert(part, inline)
+      return blocks
     end
   end
-  if #blocks == 0 then return nil end
-  finish()
-  return blocks
 end
+
+return {
+  {
+    Para = split(pandoc.Para),
+    Plain = split(pandoc.Plain),
+    Code = restore,
+    CodeBlock = restore,
+    Math = restore,
+    RawInline = restore,
+    RawBlock = restore,
+  },
+  -- Where no page can break, such as in a heading, nothing is left of it.
+  {
+    Str = function(el)
+      if el.text == MARKER then
+        return {}
+      end
+    end,
+  },
+}

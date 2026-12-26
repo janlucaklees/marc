@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // browser is a headless Chromium that marc steers through the DevTools
@@ -42,11 +43,15 @@ func startBrowser(ctx context.Context, bin, profileDir string) (*browser, error)
 		"--headless",
 		"--disable-gpu",
 		"--no-sandbox",
+		// They would take width from the page while it is measured.
+		"--hide-scrollbars",
 		"--remote-debugging-pipe",
 		"--user-data-dir="+profileDir,
 		"about:blank",
 	)
 	b.cmd.Stderr = &b.stderr
+	// A helper that outlives the browser keeps its error output open.
+	b.cmd.WaitDelay = 2 * time.Second
 	b.cmd.ExtraFiles = []*os.File{childIn, childOut} // Chromium expects 3 and 4
 	err = b.cmd.Start()
 	_, _ = childIn.Close(), childOut.Close()
@@ -58,18 +63,25 @@ func startBrowser(ctx context.Context, bin, profileDir string) (*browser, error)
 	// open; closing our end is what surely ends a waiting read.
 	context.AfterFunc(ctx, func() { _ = out.Close() })
 
+	if err := b.openPage(); err != nil {
+		b.close()
+		return nil, fmt.Errorf("%w\n%s", err, b.stderr.String())
+	}
+	return b, nil
+}
+
+// openPage opens an empty page, which gets all later commands.
+func (b *browser) openPage() error {
 	var target struct{ TargetID string }
 	if err := b.call("Target.createTarget", map[string]any{"url": "about:blank"}, &target); err != nil {
-		b.close()
-		return nil, err
+		return err
 	}
 	var attached struct{ SessionID string }
 	if err := b.call("Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}, &attached); err != nil {
-		b.close()
-		return nil, err
+		return err
 	}
 	b.session = attached.SessionID
-	return b, nil
+	return nil
 }
 
 // close ends the browser and waits until it is gone, so that its profile

@@ -17,6 +17,10 @@ import (
 const (
 	unpagedWidthPx = 900
 
+	// unpagedWidePaddingPx is the space to the right of something wider
+	// than that.
+	unpagedWidePaddingPx = 24
+
 	// unpagedSlackPx keeps sub-pixel rounding from spilling onto a
 	// second page.
 	unpagedSlackPx = 4
@@ -70,22 +74,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: none; }
 func printUnpaged(chromiumBin, htmlPath, pdfPath, tmpDir string, warnings io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), unpagedTimeout)
 	defer cancel()
-	b, err := startBrowser(ctx, chromiumBin, filepath.Join(tmpDir, "profile"))
-	if err != nil {
-		return fmt.Errorf("starting chromium: %w", err)
+	pdf, err := renderUnpaged(ctx, chromiumBin, htmlPath, tmpDir, warnings)
+	if ctx.Err() != nil {
+		return fmt.Errorf("chromium did not finish within %s", unpagedTimeout)
 	}
-	pdf, err := b.unpagedPDF(htmlPath, warnings)
-	b.close()
 	if err != nil {
-		return fmt.Errorf("chromium failed: %w\n%s", err, b.stderr.String())
+		return err
 	}
 	return os.WriteFile(pdfPath, pdf, 0o644)
 }
 
+func renderUnpaged(ctx context.Context, chromiumBin, htmlPath, tmpDir string, warnings io.Writer) ([]byte, error) {
+	b, err := startBrowser(ctx, chromiumBin, filepath.Join(tmpDir, "profile"))
+	if err != nil {
+		return nil, fmt.Errorf("starting chromium: %w", err)
+	}
+	pdf, err := b.unpagedPDF(htmlPath, warnings)
+	b.close()
+	if err != nil {
+		return nil, fmt.Errorf("chromium failed: %w\n%s", err, b.stderr.String())
+	}
+	return pdf, nil
+}
+
 func (b *browser) unpagedPDF(htmlPath string, warnings io.Writer) ([]byte, error) {
-	setWindow := func(height int) error {
+	setWindow := func(width, height int) error {
 		return b.call("Emulation.setDeviceMetricsOverride", map[string]any{
-			"width": unpagedWidthPx, "height": height, "deviceScaleFactor": 1, "mobile": false,
+			"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false,
 		}, nil)
 	}
 
@@ -97,7 +112,7 @@ func (b *browser) unpagedPDF(htmlPath string, warnings io.Writer) ([]byte, error
 	if err := b.call("Emulation.setEmulatedMedia", map[string]any{"media": "screen"}, nil); err != nil {
 		return nil, err
 	}
-	if err := setWindow(1000); err != nil {
+	if err := setWindow(unpagedWidthPx, 1000); err != nil {
 		return nil, err
 	}
 	// The load event of the empty page may still be on its way.
@@ -122,8 +137,22 @@ func (b *browser) unpagedPDF(htmlPath string, warnings io.Writer) ([]byte, error
 	if err := b.evaluate(settleScript, nil); err != nil {
 		return nil, err
 	}
+	// Something too wide, a table with many columns for example, would be
+	// cut off. The page grows with it, while the rest stays where it is.
+	width := unpagedWidthPx
+	var contentWidth int
+	if err := b.evaluate("document.documentElement.scrollWidth", &contentWidth); err != nil {
+		return nil, err
+	}
+	if contentWidth > width {
+		if err := b.addStyle(fmt.Sprintf("html { width: %dpx !important; }", width)); err != nil {
+			return nil, err
+		}
+		width = contentWidth + unpagedWidePaddingPx
+	}
+
 	// The document counts as at least as tall as the window.
-	if err := setWindow(1); err != nil {
+	if err := setWindow(width, 1); err != nil {
 		return nil, err
 	}
 	var height int
@@ -138,14 +167,14 @@ func (b *browser) unpagedPDF(htmlPath string, warnings io.Writer) ([]byte, error
 	// another one, and as an option, because rules for a certain width
 	// (`@media (max-width: …)`) follow that one.
 	page := height + unpagedSlackPx
-	if err := b.addStyle(fmt.Sprintf("@page { size: %dpx %dpx !important; margin: 0 !important; }", unpagedWidthPx, page)); err != nil {
+	if err := b.addStyle(fmt.Sprintf("@page { size: %dpx %dpx !important; margin: 0 !important; }", width, page)); err != nil {
 		return nil, err
 	}
 	var printed struct{ Data string }
 	err := b.call("Page.printToPDF", map[string]any{
 		"printBackground":   true,
 		"preferCSSPageSize": true,
-		"paperWidth":        float64(unpagedWidthPx) / pxPerInch,
+		"paperWidth":        float64(width) / pxPerInch,
 		"paperHeight":       float64(page) / pxPerInch,
 		"marginTop":         0, "marginBottom": 0, "marginLeft": 0, "marginRight": 0,
 	}, &printed)

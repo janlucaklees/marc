@@ -3,7 +3,7 @@
 ## From Markdown to PDF
 
 1. `preprocess.go` takes the first `# ` heading as the title.
-2. pandoc turns the text into one HTML file with everything embedded, using the chosen template. It runs in the folder of the input file, so that relative paths to pictures work. The filter `pagebreak.lua` turns `\newpage` into a page break; in a filter, code blocks and lists are already told apart.
+2. pandoc turns the text into one HTML file with everything embedded, using the chosen template. It runs in the folder of the input file, so that relative paths to pictures work. For `\newpage`, marc puts a marker into the text first, because pandoc would read the command as TeX. The filter `pagebreak.lua` turns the marker into a page break, except in code.
 3. Chromium prints that HTML to a PDF, without a window.
 
 `render.go` runs these steps in a temporary folder and moves the finished PDF to its place.
@@ -14,6 +14,7 @@ Here marc steers Chromium through its DevTools protocol (`devtools.go`), because
 
 - The look is the template's design for the screen, since that is where such a PDF is read. Chromium is told to use it for printing too.
 - Measuring and printing must give the same layout, or the end of the text lands on a second page. So the page is as wide as the window, 900 pixels, and `body` is never stretched to the height of the window. Another element with a height in `vh` can still cause a second page.
+- When something is wider than the page, the page grows with it and the rest stays where it is.
 - Page breaks are switched off, `\newpage` included.
 - The PDF format allows pages of up to 14,400 points (200 inches). Above that marc still makes the PDF and prints a warning.
 
@@ -34,7 +35,7 @@ When there is no template at all, marc writes its starter template and a `config
 | `unpaged.go`               | Measures and prints the one page of `-u`                   |
 | `devtools.go`              | Talks to Chromium for `-u`                                 |
 | `pagebreak.lua`            | The pandoc filter for `\newpage`                           |
-| `preprocess.go`            | Finds the title in the Markdown                            |
+| `preprocess.go`            | Finds the title and marks the page breaks                  |
 | `template.go`              | Finds templates, asks for one, writes the starter template |
 | `config.go`                | Finds the settings folder and reads `config.toml`          |
 | `binary.go`, `chromium.go` | Find pandoc and the browser                                |

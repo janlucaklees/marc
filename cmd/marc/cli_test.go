@@ -273,6 +273,11 @@ func TestMarc_newpageNextToCode(t *testing.T) {
 		"after code in a list":           {"- ```sh\n  ls\n  ```\n\n\\newpage\n\nAfter\n", "2", "After"},
 		"after code in three backticks":  {"```marc -u``` is a command.\n\n\\newpage\n\nAfter\n", "2", "After"},
 		"twice, with an empty page":      {"Before\n\n\\newpage\n\\newpage\n\nAfter\n", "3", "After"},
+		"directly below a list":          {"- one\n- two\n\\newpage\n\nAfter\n", "2", "After"},
+		"directly above a link":          {"Before\n\n\\newpage\n[link](https://example.com) After\n", "2", "link"},
+		"next to other TeX":              {"Before\n\n\\vspace{1cm}\n\\newpage\n\nAfter\n", "2", "After"},
+		"with empty braces":              {"Before\n\n\\newpage{}\n\nAfter\n", "2", "After"},
+		"in a quote":                     {"> Before\n>\n> \\newpage\n>\n> After\n", "2", "After"},
 		"at the end of a line of a list": {"- one\n\n\\newpage\n\n- two\n", "2", "two"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -287,5 +292,48 @@ func TestMarc_newpageNextToCode(t *testing.T) {
 				t.Errorf("%q is missing:\n%s", c.shown, got)
 			}
 		})
+	}
+}
+
+func TestMarc_unpagedKeepsFullWidthPicturesOnOnePage(t *testing.T) {
+	svg := "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9' style='width:100%;display:block'><rect width='16' height='9'/></svg>\n\n"
+	template := "<!DOCTYPE html><html><head><title>t</title><style>body{margin:0;padding:40px}</style></head><body>$body$</body></html>"
+	r := runMarcWithTemplate(t, template, strings.Repeat(svg, 6)+"Goodbye\n", "-u")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	if got := pages(t, r.pdf); got != "1" {
+		t.Errorf("-u made %s pages, want 1", got)
+	}
+}
+
+func TestMarc_unpagedGrowsWithAWideTable(t *testing.T) {
+	row := strings.Repeat("| Averylongword ", 14) + "| Last |\n"
+	r := runMarc(t, row+strings.Repeat("|---", 15)+"|\n"+row, "-u")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	left, _ := wordBox(t, r.pdf, "Last")
+	info, err := exec.Command("pdfinfo", r.pdf).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	width, err := strconv.ParseFloat(regexp.MustCompile(`Page size:\s+([\d.]+)`).FindStringSubmatch(string(info))[1], 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left+20 > width {
+		t.Errorf("the last column starts at %.0f pt on a page %.0f pt wide", left, width)
+	}
+}
+
+func TestMarc_unpagedShowsWhyTheBrowserFailed(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "browser")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho boom >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := printUnpaged(bin, "x.html", "x.pdf", t.TempDir(), os.Stderr)
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("the browser's own message is missing: %v", err)
 	}
 }

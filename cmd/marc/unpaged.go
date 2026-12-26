@@ -37,7 +37,7 @@ const (
 	unpagedBaseCSS = `html { width: 900px; }
 html, body { height: auto !important; min-height: 0 !important; }
 pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
 * { break-before: auto !important; break-after: auto !important; }`
 
 	// measureScript stores the laid-out document height on <body>

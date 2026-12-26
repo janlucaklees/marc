@@ -228,3 +228,16 @@ func TestMarc_newpageDirectlyBelowText(t *testing.T) {
 		t.Errorf("the page break is printed as text:\n%s", got)
 	}
 }
+
+func TestMarc_unpagedCodeStartsAtTheLeft(t *testing.T) {
+	r := runMarc(t, "Hello\n\n```python\nimport os\n```\n", "-u")
+	if r.err != nil {
+		t.Fatalf("marc failed: %v\n%s", r.err, r.stderr)
+	}
+	text, _ := wordBox(t, r.pdf, "Hello")
+	code, _ := wordBox(t, r.pdf, "import")
+	// The box around the code has a small padding of its own.
+	if code-text > 25 {
+		t.Errorf("the code starts %.0f pt right of the text", code-text)
+	}
+}

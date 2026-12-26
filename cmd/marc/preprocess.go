@@ -1,14 +1,34 @@
 package main
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
-// PreprocessNewpage rewrites literal `\newpage` markers in Markdown
-// source into pandoc's `::: pagebreak :::` fenced-div syntax, matching
-// the sed step from the original render.sh script. `\newpage` is not
-// native Markdown/pandoc syntax; the pagebreak div, handled via
-// template.html's raw-attribute CSS, is.
+var fenceRe = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
+
+// PreprocessNewpage turns every line that holds only `\newpage` into
+// pandoc's `::: pagebreak :::` fenced div, which the template's CSS turns
+// into a page break. The empty lines around it let the marker stand directly
+// below a paragraph. Lines in code blocks stay as they are.
 func PreprocessNewpage(src string) string {
-	return strings.ReplaceAll(src, `\newpage`, "::: pagebreak\n:::")
+	lines := strings.Split(src, "\n")
+	fence := "" // what opened the code block we are in
+	for i, line := range lines {
+		if m := fenceRe.FindStringSubmatch(line); m != nil {
+			switch {
+			case fence == "":
+				fence = m[1]
+			case strings.HasPrefix(m[1], fence) && strings.TrimSpace(line) == m[1]:
+				fence = ""
+			}
+			continue
+		}
+		if fence == "" && !strings.HasPrefix(line, "    ") && strings.TrimSpace(line) == `\newpage` {
+			lines[i] = "\n::: pagebreak\n:::\n"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ExtractTitle returns the text of the first top-level Markdown
